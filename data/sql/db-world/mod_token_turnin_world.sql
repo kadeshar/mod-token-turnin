@@ -13,6 +13,8 @@ CREATE TABLE `mod_token_turnin_tokens` (
   `class_id`           TINYINT UNSIGNED NOT NULL COMMENT 'Class this token belongs to (Player::getClass() values)',
   `talent_tab`         TINYINT UNSIGNED NOT NULL COMMENT '0/1/2 - talent tree this row''s result item applies to',
   `result_item_entry`  INT UNSIGNED   NOT NULL COMMENT 'Gear item entry awarded on conversion',
+  `secondary_item_entry` INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0 = plain token->item swap. Non-zero = a second item that must also be present, and which selects WHICH result this token yields (T2.5 Shoulder/Boots idols)',
+  `secondary_name`     VARCHAR(100)   NOT NULL DEFAULT '' COMMENT 'item_template.name of secondary_item_entry, for readability only - not authoritative',
   `tier`               TINYINT UNSIGNED NOT NULL COMMENT 'Tier number (3-8), or 0 for ZG/AQ20/T2.5 sets; bookkeeping/filtering only',
   `token_name`         VARCHAR(100)   NOT NULL COMMENT 'item_template.name of token_entry, for readability only - not authoritative',
   `result_name`        VARCHAR(100)   NOT NULL COMMENT 'item_template.name of result_item_entry, for readability only - not authoritative',
@@ -29,7 +31,13 @@ CREATE TABLE `mod_token_turnin_tokens` (
   -- each redeeming their own 3 spec-variant items from the same token). Without
   -- class_id here, two classes sharing a token would collide on (token_entry,
   -- talent_tab) alone.
-  UNIQUE KEY `idx_token_lookup` (`token_entry`, `class_id`, `talent_tab`),
+  --
+  -- secondary_item_entry IS part of the lookup key, and must be: the T2.5
+  -- Shoulder/Boots rows deliberately share one token_entry per class (the
+  -- Qiraji Bindings), and are told apart only by which idol accompanies it.
+  -- Both of a class's rows are otherwise identical on
+  -- (token_entry, class_id, talent_tab), so they would collide without it.
+  UNIQUE KEY `idx_token_lookup` (`token_entry`, `class_id`, `talent_tab`, `secondary_item_entry`),
   KEY `idx_tier` (`tier`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='mod_token_turnin conversion table';
 
@@ -2502,3 +2510,134 @@ VALUES
     (20933, 11, 0, 21357, 0, 'Husk of the Old God', 'Genesis Vest', 'normal'),
     (20933, 11, 1, 21357, 0, 'Husk of the Old God', 'Genesis Vest', 'normal'),
     (20933, 11, 2, 21357, 0, 'Husk of the Old God', 'Genesis Vest', 'normal');
+
+-- ---------------------------------------------------------------------------
+-- AQ40 T2.5 Shoulder + Boots (the "Qiraji Bindings" pair).
+--
+-- These are the only rows in this table that use secondary_item_entry, and the
+-- reason the column exists. Unlike every other token here, a Bindings token
+-- does NOT map to a single item: each one is a shared prerequisite for two
+-- separate per-class quests (one shoulder, one boots), so (token_entry,
+-- class_id) alone is genuinely ambiguous. The real quests are told apart by a
+-- slot-specific Idol, which is what secondary_item_entry records.
+--
+-- Verified against live quest_template/quest_template_addon: all 18 quests
+-- require 1x Bindings + 2x Idol + 5x Scarab, and within any (token, class)
+-- pair the two Idols are always different - so (token, class, idol) resolves
+-- to exactly one item. Scarabs are waived per this module's standing "no
+-- materials" stance; the Idol is not waived, because unlike a scarab it is
+-- load-bearing information rather than a grind gate (see DESIGN.md).
+--
+-- Token split: Bindings of Command (20928) covers Warrior/Hunter/Rogue/Priest,
+-- Bindings of Dominance (20932) covers Paladin/Shaman/Mage/Warlock/Druid.
+-- No talent-tab branching - all 3 tabs share the same piece, same convention
+-- as the rest of T2.5. `tier` is 0, same placeholder convention as ZG/AQ20.
+-- ---------------------------------------------------------------------------
+
+-- Warrior AQ40 T2.5 Shoulder/Boots (Conqueror's Battlegear).
+DELETE FROM `mod_token_turnin_tokens` WHERE `token_entry` = 20928 AND `class_id` = 1;
+INSERT INTO `mod_token_turnin_tokens`
+    (`token_entry`, `class_id`, `talent_tab`, `result_item_entry`, `secondary_item_entry`, `tier`, `token_name`, `result_name`, `secondary_name`, `difficulty`)
+VALUES
+    (20928, 1, 0, 21330, 20875, 0, 'Qiraji Bindings of Command', 'Conqueror''s Spaulders', 'Idol of Night', 'normal'),
+    (20928, 1, 1, 21330, 20875, 0, 'Qiraji Bindings of Command', 'Conqueror''s Spaulders', 'Idol of Night', 'normal'),
+    (20928, 1, 2, 21330, 20875, 0, 'Qiraji Bindings of Command', 'Conqueror''s Spaulders', 'Idol of Night', 'normal'),
+    (20928, 1, 0, 21333, 20882, 0, 'Qiraji Bindings of Command', 'Conqueror''s Greaves', 'Idol of War', 'normal'),
+    (20928, 1, 1, 21333, 20882, 0, 'Qiraji Bindings of Command', 'Conqueror''s Greaves', 'Idol of War', 'normal'),
+    (20928, 1, 2, 21333, 20882, 0, 'Qiraji Bindings of Command', 'Conqueror''s Greaves', 'Idol of War', 'normal');
+
+-- Paladin AQ40 T2.5 Shoulder/Boots (Avenger's Battlegear).
+DELETE FROM `mod_token_turnin_tokens` WHERE `token_entry` = 20932 AND `class_id` = 2;
+INSERT INTO `mod_token_turnin_tokens`
+    (`token_entry`, `class_id`, `talent_tab`, `result_item_entry`, `secondary_item_entry`, `tier`, `token_name`, `result_name`, `secondary_name`, `difficulty`)
+VALUES
+    (20932, 2, 0, 21391, 20879, 0, 'Qiraji Bindings of Dominance', 'Avenger''s Pauldrons', 'Idol of Life', 'normal'),
+    (20932, 2, 1, 21391, 20879, 0, 'Qiraji Bindings of Dominance', 'Avenger''s Pauldrons', 'Idol of Life', 'normal'),
+    (20932, 2, 2, 21391, 20879, 0, 'Qiraji Bindings of Dominance', 'Avenger''s Pauldrons', 'Idol of Life', 'normal'),
+    (20932, 2, 0, 21388, 20877, 0, 'Qiraji Bindings of Dominance', 'Avenger''s Greaves', 'Idol of the Sage', 'normal'),
+    (20932, 2, 1, 21388, 20877, 0, 'Qiraji Bindings of Dominance', 'Avenger''s Greaves', 'Idol of the Sage', 'normal'),
+    (20932, 2, 2, 21388, 20877, 0, 'Qiraji Bindings of Dominance', 'Avenger''s Greaves', 'Idol of the Sage', 'normal');
+
+-- Hunter AQ40 T2.5 Shoulder/Boots (Striker's Garb).
+DELETE FROM `mod_token_turnin_tokens` WHERE `token_entry` = 20928 AND `class_id` = 3;
+INSERT INTO `mod_token_turnin_tokens`
+    (`token_entry`, `class_id`, `talent_tab`, `result_item_entry`, `secondary_item_entry`, `tier`, `token_name`, `result_name`, `secondary_name`, `difficulty`)
+VALUES
+    (20928, 3, 0, 21367, 20882, 0, 'Qiraji Bindings of Command', 'Striker''s Pauldrons', 'Idol of War', 'normal'),
+    (20928, 3, 1, 21367, 20882, 0, 'Qiraji Bindings of Command', 'Striker''s Pauldrons', 'Idol of War', 'normal'),
+    (20928, 3, 2, 21367, 20882, 0, 'Qiraji Bindings of Command', 'Striker''s Pauldrons', 'Idol of War', 'normal'),
+    (20928, 3, 0, 21365, 20879, 0, 'Qiraji Bindings of Command', 'Striker''s Footguards', 'Idol of Life', 'normal'),
+    (20928, 3, 1, 21365, 20879, 0, 'Qiraji Bindings of Command', 'Striker''s Footguards', 'Idol of Life', 'normal'),
+    (20928, 3, 2, 21365, 20879, 0, 'Qiraji Bindings of Command', 'Striker''s Footguards', 'Idol of Life', 'normal');
+
+-- Rogue AQ40 T2.5 Shoulder/Boots (Deathdealer's Embrace).
+DELETE FROM `mod_token_turnin_tokens` WHERE `token_entry` = 20928 AND `class_id` = 4;
+INSERT INTO `mod_token_turnin_tokens`
+    (`token_entry`, `class_id`, `talent_tab`, `result_item_entry`, `secondary_item_entry`, `tier`, `token_name`, `result_name`, `secondary_name`, `difficulty`)
+VALUES
+    (20928, 4, 0, 21361, 20874, 0, 'Qiraji Bindings of Command', 'Deathdealer''s Spaulders', 'Idol of the Sun', 'normal'),
+    (20928, 4, 1, 21361, 20874, 0, 'Qiraji Bindings of Command', 'Deathdealer''s Spaulders', 'Idol of the Sun', 'normal'),
+    (20928, 4, 2, 21361, 20874, 0, 'Qiraji Bindings of Command', 'Deathdealer''s Spaulders', 'Idol of the Sun', 'normal'),
+    (20928, 4, 0, 21359, 20881, 0, 'Qiraji Bindings of Command', 'Deathdealer''s Boots', 'Idol of Strife', 'normal'),
+    (20928, 4, 1, 21359, 20881, 0, 'Qiraji Bindings of Command', 'Deathdealer''s Boots', 'Idol of Strife', 'normal'),
+    (20928, 4, 2, 21359, 20881, 0, 'Qiraji Bindings of Command', 'Deathdealer''s Boots', 'Idol of Strife', 'normal');
+
+-- Priest AQ40 T2.5 Shoulder/Boots (Garments of the Oracle).
+DELETE FROM `mod_token_turnin_tokens` WHERE `token_entry` = 20928 AND `class_id` = 5;
+INSERT INTO `mod_token_turnin_tokens`
+    (`token_entry`, `class_id`, `talent_tab`, `result_item_entry`, `secondary_item_entry`, `tier`, `token_name`, `result_name`, `secondary_name`, `difficulty`)
+VALUES
+    (20928, 5, 0, 21350, 20878, 0, 'Qiraji Bindings of Command', 'Mantle of the Oracle', 'Idol of Rebirth', 'normal'),
+    (20928, 5, 1, 21350, 20878, 0, 'Qiraji Bindings of Command', 'Mantle of the Oracle', 'Idol of Rebirth', 'normal'),
+    (20928, 5, 2, 21350, 20878, 0, 'Qiraji Bindings of Command', 'Mantle of the Oracle', 'Idol of Rebirth', 'normal'),
+    (20928, 5, 0, 21349, 20876, 0, 'Qiraji Bindings of Command', 'Footwraps of the Oracle', 'Idol of Death', 'normal'),
+    (20928, 5, 1, 21349, 20876, 0, 'Qiraji Bindings of Command', 'Footwraps of the Oracle', 'Idol of Death', 'normal'),
+    (20928, 5, 2, 21349, 20876, 0, 'Qiraji Bindings of Command', 'Footwraps of the Oracle', 'Idol of Death', 'normal');
+
+-- Shaman AQ40 T2.5 Shoulder/Boots (Stormcaller's Garb).
+DELETE FROM `mod_token_turnin_tokens` WHERE `token_entry` = 20932 AND `class_id` = 7;
+INSERT INTO `mod_token_turnin_tokens`
+    (`token_entry`, `class_id`, `talent_tab`, `result_item_entry`, `secondary_item_entry`, `tier`, `token_name`, `result_name`, `secondary_name`, `difficulty`)
+VALUES
+    (20932, 7, 0, 21376, 20879, 0, 'Qiraji Bindings of Dominance', 'Stormcaller''s Pauldrons', 'Idol of Life', 'normal'),
+    (20932, 7, 1, 21376, 20879, 0, 'Qiraji Bindings of Dominance', 'Stormcaller''s Pauldrons', 'Idol of Life', 'normal'),
+    (20932, 7, 2, 21376, 20879, 0, 'Qiraji Bindings of Dominance', 'Stormcaller''s Pauldrons', 'Idol of Life', 'normal'),
+    (20932, 7, 0, 21373, 20877, 0, 'Qiraji Bindings of Dominance', 'Stormcaller''s Footguards', 'Idol of the Sage', 'normal'),
+    (20932, 7, 1, 21373, 20877, 0, 'Qiraji Bindings of Dominance', 'Stormcaller''s Footguards', 'Idol of the Sage', 'normal'),
+    (20932, 7, 2, 21373, 20877, 0, 'Qiraji Bindings of Dominance', 'Stormcaller''s Footguards', 'Idol of the Sage', 'normal');
+
+-- Mage AQ40 T2.5 Shoulder/Boots (Enigma Vestments).
+DELETE FROM `mod_token_turnin_tokens` WHERE `token_entry` = 20932 AND `class_id` = 8;
+INSERT INTO `mod_token_turnin_tokens`
+    (`token_entry`, `class_id`, `talent_tab`, `result_item_entry`, `secondary_item_entry`, `tier`, `token_name`, `result_name`, `secondary_name`, `difficulty`)
+VALUES
+    (20932, 8, 0, 21345, 20876, 0, 'Qiraji Bindings of Dominance', 'Enigma Shoulderpads', 'Idol of Death', 'normal'),
+    (20932, 8, 1, 21345, 20876, 0, 'Qiraji Bindings of Dominance', 'Enigma Shoulderpads', 'Idol of Death', 'normal'),
+    (20932, 8, 2, 21345, 20876, 0, 'Qiraji Bindings of Dominance', 'Enigma Shoulderpads', 'Idol of Death', 'normal'),
+    (20932, 8, 0, 21344, 20874, 0, 'Qiraji Bindings of Dominance', 'Enigma Boots', 'Idol of the Sun', 'normal'),
+    (20932, 8, 1, 21344, 20874, 0, 'Qiraji Bindings of Dominance', 'Enigma Boots', 'Idol of the Sun', 'normal'),
+    (20932, 8, 2, 21344, 20874, 0, 'Qiraji Bindings of Dominance', 'Enigma Boots', 'Idol of the Sun', 'normal');
+
+-- Warlock AQ40 T2.5 Shoulder/Boots (Doomcaller's Attire).
+DELETE FROM `mod_token_turnin_tokens` WHERE `token_entry` = 20932 AND `class_id` = 9;
+INSERT INTO `mod_token_turnin_tokens`
+    (`token_entry`, `class_id`, `talent_tab`, `result_item_entry`, `secondary_item_entry`, `tier`, `token_name`, `result_name`, `secondary_name`, `difficulty`)
+VALUES
+    (20932, 9, 0, 21335, 20877, 0, 'Qiraji Bindings of Dominance', 'Doomcaller''s Mantle', 'Idol of the Sage', 'normal'),
+    (20932, 9, 1, 21335, 20877, 0, 'Qiraji Bindings of Dominance', 'Doomcaller''s Mantle', 'Idol of the Sage', 'normal'),
+    (20932, 9, 2, 21335, 20877, 0, 'Qiraji Bindings of Dominance', 'Doomcaller''s Mantle', 'Idol of the Sage', 'normal'),
+    (20932, 9, 0, 21338, 20875, 0, 'Qiraji Bindings of Dominance', 'Doomcaller''s Footwraps', 'Idol of Night', 'normal'),
+    (20932, 9, 1, 21338, 20875, 0, 'Qiraji Bindings of Dominance', 'Doomcaller''s Footwraps', 'Idol of Night', 'normal'),
+    (20932, 9, 2, 21338, 20875, 0, 'Qiraji Bindings of Dominance', 'Doomcaller''s Footwraps', 'Idol of Night', 'normal');
+
+-- Druid AQ40 T2.5 Shoulder/Boots (Genesis Raiment).
+DELETE FROM `mod_token_turnin_tokens` WHERE `token_entry` = 20932 AND `class_id` = 11;
+INSERT INTO `mod_token_turnin_tokens`
+    (`token_entry`, `class_id`, `talent_tab`, `result_item_entry`, `secondary_item_entry`, `tier`, `token_name`, `result_name`, `secondary_name`, `difficulty`)
+VALUES
+    (20932, 11, 0, 21354, 20881, 0, 'Qiraji Bindings of Dominance', 'Genesis Shoulderpads', 'Idol of Strife', 'normal'),
+    (20932, 11, 1, 21354, 20881, 0, 'Qiraji Bindings of Dominance', 'Genesis Shoulderpads', 'Idol of Strife', 'normal'),
+    (20932, 11, 2, 21354, 20881, 0, 'Qiraji Bindings of Dominance', 'Genesis Shoulderpads', 'Idol of Strife', 'normal'),
+    (20932, 11, 0, 21355, 20878, 0, 'Qiraji Bindings of Dominance', 'Genesis Boots', 'Idol of Rebirth', 'normal'),
+    (20932, 11, 1, 21355, 20878, 0, 'Qiraji Bindings of Dominance', 'Genesis Boots', 'Idol of Rebirth', 'normal'),
+    (20932, 11, 2, 21355, 20878, 0, 'Qiraji Bindings of Dominance', 'Genesis Boots', 'Idol of Rebirth', 'normal');
