@@ -40,7 +40,9 @@ The module is deliberately narrow in scope: it's a bot-management convenience to
 4. Apply the module's world database update — this happens automatically on next `worldserver` start via the DB updater, provided your server is configured to auto-apply updates.
 5. Restart `worldserver`.
 
-> This module has no hard dependency on mod-playerbots to *compile* — it builds and runs standalone. Without playerbots installed, group scans simply have no bots to find, and `TokenTurnIn.IncludeRealPlayers` becomes a no-op. It's meant to be used alongside mod-playerbots.
+This module has no hard dependency on mod-playerbots to *compile* — it builds and runs standalone. Without playerbots installed, group scans simply have no bots to find, and `TokenTurnIn.IncludeRealPlayers` becomes a no-op. It's meant to be used alongside mod-playerbots.
+
+⚠️ Upgrading from an earlier version: this release changes both the module's code and its database table, and the two must match. If you pull the new files and restart worldserver without rebuilding, the new SQL gets applied against the old binary — which silently awards an arbitrary one of the two Ahn'Qiraj pieces, without requiring or consuming an idol, rather than reporting an error. Always rebuild after pulling.
 
 ## Configuration
 
@@ -94,7 +96,7 @@ Tier token data is added incrementally, tier by tier, and verified in-game befor
 | Tier | Raid(s) | Difficulty | Status |
 |---|---|---|---|
 | ZG, AQ20 | Zul'Gurub, The Ruins of Ahn'Qiraj | 20-man | ✅ Implemented |
-| T2.5 | The Temple of Ahn'Qiraj | 40-man | ⚠️ Partial — see below |
+| T2.5 | The Temple of Ahn'Qiraj | 40-man | ✅ Implemented |
 | T3 | Naxxramas | 40-man | ✅ Implemented |
 | T4 | Karazhan / Gruul's Lair / Magtheridon's Lair | 10-man & 25-man | ✅ Implemented |
 | T5 | Serpentshrine Cavern / The Eye | 25-man | ✅ Implemented |
@@ -104,9 +106,14 @@ Tier token data is added incrementally, tier by tier, and verified in-game befor
 | T9 | Trial of the Crusader | 10-man & 25-man | ❌ Out of scope — see below |
 | T10 | Icecrown Citadel | 10-man & 25-man | ❌ Out of scope — see below |
 
-**T2.5 is implemented for Helm, Legs, and Chest only.** The set has 5 pieces total; Shoulder and Boots are deliberately left out because their two "Qiraji Bindings" tokens don't map to a single item — each is a shared prerequisite across two different quests, and which piece you get is determined by a second slot-specific material the module doesn't track, not by the token itself.
+**T2.5 now fully implemented** The shoulders and boots of this tier work differently to every other tier token: a "Qiraji Bindings" token doesn't map to a single item — the same token covers both the shoulder and the boot piece. What decides which one you get is the Idol carried alongside it, so the module reads that too. An example of how T2.5 redeeming works:
+- Token + one matching idol → that piece is awarded.
+- Token + both idols, one piece already owned → the piece you're missing is awarded (worn gear counts, so a bot that already equipped its shoulders gets the boots).
+- Token + both idols, neither piece owned → shoulders redeemed, with the boots still available for the next Bindings token.
+- Token + no idol → nothing is converted, and the report tells you which token is waiting on an idol.
+- 2 Tokens + both idols → both items converted in a single redeem command
 
-**T9/T10 are intentionally out of scope.** In those tiers, base tier gear is purchased from a vendor with emblem currency rather than looted as a token, and the heroic upgrade item isn't slot-specific — it requires a player's choice of which piece to upgrade. Neither mechanic fits this module's "find token, destroy it, award its paired item" model without inventing behavior the player never asked for.
+**T9/T10 are intentionally out of scope.** In those tiers, base tier gear is purchased from a vendor with emblem currency rather than looted as a token, and the heroic upgrade item isn't slot-specific — it requires a player's choice of which piece to upgrade. Neither mechanic fits this module's "find token, destroy it, award its paired item".
 
 ## Contributing
 
